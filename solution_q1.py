@@ -9,120 +9,104 @@ class Factor:
 
 # Define the factors for the Bayesian network
 
-P_B = Factor(['B'], {('T',): 0.001, ('F',): 0.999})
+P_B = Factor(["B"], {("T",): 0.001, ("F",): 0.999})
 
-P_E = Factor(['E'], {('T',): 0.002, ('F',): 0.998})
+P_E = Factor(["E"], {("T",): 0.002, ("F",): 0.998})
 
-P_J_given_A = Factor(['J', 'A'], 
-                    {('T', 'T'): 0.9, ('F', 'T'): 0.1, 
-                    ('T', 'F'): 0.05, ('F', 'F'): 0.95})
+P_J_A = Factor(["J", "A"], {("T", "T"): 0.9, ("F", "T"): 0.1, ("T", "F"): 0.05, ("F", "F"): 0.95})
 
-P_M_given_A = Factor(['M', 'A'],
-                    {('T', 'T'): 0.7, ('F', 'T'): 0.3, 
-                    ('T', 'F'): 0.01, ('F', 'F'): 0.99})
+P_M_A = Factor(["M", "A"],{("T", "T"): 0.7, ("F", "T"): 0.3, ("T", "F"): 0.01, ("F", "F"): 0.99})
 
-P_A_given_B_E = Factor(['A', 'B', 'E'], 
-                        {('T', 'T', 'T'): 0.95, ('F', 'T', 'T'): 0.05,
-                        ('T', 'T', 'F'): 0.94, ('F', 'T', 'F'): 0.06,
-                        ('T', 'F', 'T'): 0.29, ('F', 'F', 'T'): 0.71,
-                        ('T', 'F', 'F'): 0.001, ('F', 'F', 'F'): 0.999})
+P_A_BE = Factor(["A", "B", "E"], {("T", "T", "T"): 0.95, ("F", "T", "T"): 0.05, ("T", "T", "F"): 0.94, ("F", "T", "F"): 0.06, ("T", "F", "T"): 0.29, ("F", "F", "T"): 0.71, ("T", "F", "F"): 0.001, ("F", "F", "F"): 0.999})
 
 
-# Restrict a factor to a specific value for a variable
+# restrict a factor to a specific value for a variable
 def restrict(factor, variable, value):
-    index = factor.variables.index(variable)
-
-    new_vars = factor.variables[:]
-    new_vars.remove(variable)
-
-    new_table = {}
+    nVar = factor.variables[:]
+    nVar.remove(variable)
+    nTab = {}
 
     for assignment, prob in factor.table.items():
-        if assignment[index] == value:
-            new_assignment = list(assignment)
-            del new_assignment[index]
-            new_table[tuple(new_assignment)] = prob
+        if assignment[factor.variables.index(variable)] == value:
+            nAsm = list(assignment)
+            del nAsm[factor.variables.index(variable)]
+            nTab[tuple(nAsm)] = prob
 
-    return Factor(new_vars, new_table)
+    return Factor(nVar, nTab)
 
 
-# Multiply two factors together
+# multiply two factors together
 def multiply(factor1, factor2):
-    new_vars = list(set(factor1.variables) | set(factor2.variables))
+    nVar = list(set(factor1.variables) | set(factor2.variables))
+    nTab = {}
 
-    new_table = {}
+    # iterate over possible assignments
+    for assignment in itertools.product(["T", "F"], repeat = len(nVar)):
+        prob1 = factor1.table[tuple(dict(zip(nVar, assignment))[var] for var in factor1.variables)]
+        prob2 = factor2.table[tuple(dict(zip(nVar, assignment))[var] for var in factor2.variables)]
 
-    for assignment in itertools.product(['T', 'F'], repeat = len(new_vars)):
-        assignment_dict = dict(zip(new_vars, assignment))
+        # store the product
+        nTab[assignment] = prob1 * prob2
 
-        prob1 = factor1.table[tuple(assignment_dict[var] for var in factor1.variables)]
-        prob2 = factor2.table[tuple(assignment_dict[var] for var in factor2.variables)]
-
-        new_table[assignment] = prob1 * prob2
-
-    return Factor(new_vars, new_table)
+    return Factor(nVar, nTab)
 
 
-# Eliminate a variable from a factor by summing over its values
+# eliminate a variable from a factor
 def eliminate(factor, variable):
-    index = factor.variables.index(variable)
+    nVar = factor.variables[:]
+    nVar.remove(variable)
+    nTab = {}
 
-    new_vars = factor.variables[:]
-    new_vars.remove(variable)
-
-    new_table = {}
-
+    # iterate over assignments
     for assignment, prob in factor.table.items():
         reduced = list(assignment)
-        del reduced[index]
+        # remove the variable
+        del reduced[factor.variables.index(variable)]
 
         reduced = tuple(reduced)
+        if reduced not in nTab:
+            nTab[reduced] = 0
 
-        if reduced not in new_table:
-            new_table[reduced] = 0
+        nTab[reduced] += prob
 
-        new_table[reduced] += prob
-
-    return Factor(new_vars, new_table)
+    return Factor(nVar, nTab)
 
 
-# Normalize a factor so that the probabilities sum to 1
+# normalize a factor: probs = 1
 def normalize(factor):
-    total = sum(factor.table.values())
-
-    new_table = {}
+    nTab = {}
 
     for key, value in factor.table.items():
-        new_table[key] = value / total
+        nTab[key] = value / sum(factor.table.values())
 
-    return Factor(factor.variables, new_table)
+    return Factor(factor.variables, nTab)
 
 
-# Main function to compute the desired probability
+# compute P(B | J=T)
 def main():    
     # P(B | J=T)
 
-    # Restrict P(J | A) to J=T
-    P_J_given_A_restricted = restrict(P_J_given_A, 'J', 'T')
+    # restrict P(J | A) to J=T
+    P_J_A_r = restrict(P_J_A, "J", "T")
 
-    # Eliminate A from P(A | B, E)
-    P_A_given_B_E_multiplied_A = multiply(P_A_given_B_E, P_J_given_A_restricted)
+    # eliminate A from P(A | B, E)
+    P_A_BE_mA = multiply(P_A_BE, P_J_A_r)
 
-    P_A_given_B_E_eliminated_A = eliminate(P_A_given_B_E_multiplied_A, 'A')
+    P_A_BE_eA = eliminate(P_A_BE_mA, "A")
 
-    # Eliminate E from P(A | B, E) and P(E)
-    P_A_given_B_E_multiplied_E = multiply(P_A_given_B_E_eliminated_A, P_E)
-    P_A_given_B_E_eliminated_E_A = eliminate(P_A_given_B_E_multiplied_E, 'E')
+    # eliminate E from P(A | B, E) and P(E)
+    P_A_BE_mE = multiply(P_A_BE_eA, P_E)
+    P_A_BE_eEA = eliminate(P_A_BE_mE, "E")
 
-    # Multiply the factors together
-    joint_factor = multiply(P_B, P_A_given_B_E_eliminated_E_A)
+    # multiply factors
+    P_B_J = multiply(P_B, P_A_BE_eEA)
 
-    # Normalize the joint factor to get P(B | J=T)
-    P_B_given_J_T = normalize(joint_factor)
+    # normalize P(B | J) to get P(B | J=T)
+    P_B_JT = normalize(P_B_J)
 
-    # Print the result
+    # print result
     print("P(B | J = T):\n")
-    for assignment, prob in P_B_given_J_T.table.items():
+    for assignment, prob in P_B_JT.table.items():
         print(f"P(B = {assignment} | J = T) = {prob:.6f}")
     
 
